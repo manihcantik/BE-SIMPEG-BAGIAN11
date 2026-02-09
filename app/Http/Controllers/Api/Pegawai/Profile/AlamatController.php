@@ -135,7 +135,7 @@ class AlamatController extends Controller
                 'telepon'     => $request->telepon,
             ]);
 
-            // ✅ UPDATE EMAIL LANGSUNG KE USER YANG LOGIN
+         
             $user->update(['email' => $request->email]);
 
             return response()->json([
@@ -146,7 +146,7 @@ class AlamatController extends Controller
                     'alamat_domisili' => $this->formatAlamatLengkap($profile->alamat2),
                     'kode_pos'        => $profile->kode_pos,
                     'telepon'         => $profile->telepon,
-                    'email'           => $user->email, // ← Pasti terbaru
+                    'email'           => $user->email,
                 ]
             ]);
 

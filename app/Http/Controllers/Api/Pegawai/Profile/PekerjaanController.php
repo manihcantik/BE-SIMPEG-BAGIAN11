@@ -6,40 +6,72 @@ use App\Http\Controllers\Controller;
 use App\Models\Profile;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class PekerjaanController extends Controller
 {
+    /**
+     * Otorisasi akses pegawai dan load profile dengan relasi
+     * 
+     * @param int $profileId
+     * @return Profile
+     */
     private function authorizePegawaiAccess($profileId): Profile
     {
         $user = Auth::user();
 
-        if (! $user) abort(401, 'Tidak terotentikasi.');
-        if ((int) $user->role_id !== 2) abort(403, 'Akses ditolak. Hanya pegawai.');
-        if (! $user->profile_id) abort(403, 'Profil pegawai belum tersedia.');
+        // Validasi autentikasi
+        if (!$user) {
+            abort(401, 'Tidak terotentikasi.');
+        }
 
+        // Hanya role pegawai (role_id = 3) yang boleh akses
+        if ((int) $user->role_id !== 3) {
+            abort(403, 'Akses ditolak. Hanya pegawai.');
+        }
+
+        // Validasi profile_id user
+        if (!$user->profile_id) {
+            abort(403, 'Profil pegawai belum tersedia.');
+        }
+
+        // Load profile dengan semua relasi yang dibutuhkan
         $profile = Profile::with([
             'pegawai.jenisPegawai',
             'pegawai.statusKepegawaian',
+            'pegawai.golongan',
+            'pegawai.pangkat',
             'pegawai.jabatan',
             'pegawai.unitKerja',
-            // Opsional: tambahkan jika ada relasi golongan/pangkat
-            // 'pegawai.golongan',
-            // 'pegawai.pangkat',
         ])->find($profileId);
 
-        if (! $profile) abort(404, 'Profil tidak ditemukan.');
-        if ((int) $profile->id !== (int) $user->profile_id) abort(403, 'Hanya boleh akses data sendiri.');
+        // Validasi keberadaan profile
+        if (!$profile) {
+            abort(404, 'Profil tidak ditemukan.');
+        }
+
+        // Validasi kepemilikan data (hanya akses data sendiri)
+        if ((int) $profile->id !== (int) $user->profile_id) {
+            abort(403, 'Hanya boleh akses data sendiri.');
+        }
 
         return $profile;
     }
 
+    /**
+     * Menampilkan data pekerjaan/kepegawaian pegawai
+     * 
+     * @param int $id Profile ID
+     * @return JsonResponse
+     */
     public function show($id): JsonResponse
     {
         try {
+            // Otorisasi dan load data
             $profile = $this->authorizePegawaiAccess($id);
 
-            // Pastikan data pegawai ada
-            if (! $profile->pegawai) {
+            // Cek keberadaan data pegawai
+            if (!$profile->pegawai) {
                 return response()->json([
                     'success' => true,
                     'data' => null,
@@ -47,8 +79,10 @@ class PekerjaanController extends Controller
                 ]);
             }
 
-            $p = $profile->pegawai; // ← Variabel utama
+            // Alias untuk kemudahan akses
+            $p = $profile->pegawai;
 
+            // Format respons data
             return response()->json([
                 'success' => true,
                 'data' => [
@@ -85,7 +119,12 @@ class PekerjaanController extends Controller
                 ]
             ]);
 
+        } catch (HttpException $e) {
+            // Biarkan HTTP exception diproses oleh Laravel handler
+            throw $e;
+
         } catch (\Throwable $e) {
+            // Log error teknis (500)
             \Log::error('PekerjaanController@show error', [
                 'message' => $e->getMessage(),
                 'trace'   => $e->getTraceAsString(),
@@ -93,6 +132,7 @@ class PekerjaanController extends Controller
                 'profile_id' => $id,
             ]);
 
+            // Respons error 500
             return response()->json([
                 'success' => false,
                 'message' => 'Terjadi kesalahan saat memuat data pekerjaan.',

@@ -7,7 +7,6 @@ use App\Models\Keluarga;
 use App\Models\Profile;
 use App\Models\DokumenKeluarga;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Log;
@@ -15,6 +14,10 @@ use Illuminate\Support\Facades\Log;
 class KeluargaController extends Controller
 {
 
+    /**
+     * Menampilkan daftar data keluarga
+     * READ-ONLY: Hanya untuk melihat data
+     */
     public function index(Request $request)
     {
         $profileId = $request->query('profile_id');
@@ -57,6 +60,10 @@ class KeluargaController extends Controller
     }
 
 
+    /**
+     * Menampilkan detail data keluarga berdasarkan ID
+     * READ-ONLY: Hanya untuk melihat data
+     */
     public function show($id)
     {
         $keluarga = Keluarga::with(['profile:id,nama_lengkap'])->find($id);
@@ -75,239 +82,50 @@ class KeluargaController extends Controller
     }
 
 
+    /**
+     * METHOD DINONAKTIFKAN - READ-ONLY MODE
+     * Menambah data keluarga
+     */
     public function store(Request $request)
     {
-        $validator = Validator::make($request->all(), [
-            'profile_id'    => 'required|integer|exists:profiles,id',
-            'nama'          => 'required|string|max:255',
-            'jenis_kelamin' => 'required|in:L,P',
-            'tempat_lahir'  => 'nullable|string|max:100',
-            'tanggal_lahir' => 'nullable|date',
-            'pekerjaan'     => 'nullable|string|max:200',
-            'hubungan'      => 'required|in:suami,istri,anak',
-            'status_kawin'  => 'nullable|in:1,2,3,4',
-            'status_anak'   => 'nullable|in:kandung,tiri,angkat',
-            'tertanggung'   => 'required|boolean',
-            'keterangan_anak' => 'nullable|string|max:500',
-            'keterangan'    => 'nullable|string|max:500'
-        ], [
-            'profile_id.required'    => 'Profile wajib dipilih.',
-            'profile_id.exists'      => 'Profile tidak valid.',
-            'nama.required'          => 'Nama wajib diisi.',
-            'jenis_kelamin.required' => 'Jenis kelamin wajib diisi.',
-            'jenis_kelamin.in'       => 'Jenis kelamin tidak valid.',
-            'hubungan.required'      => 'Hubungan wajib diisi.',
-            'hubungan.in'            => 'Hubungan tidak valid.',
-            'tertanggung.required'   => 'Status tanggungan wajib diisi.',
-            'status_kawin.in'        => 'Status kawin tidak valid. Gunakan: 1=Kawin, 2=Belum Kawin, 3=Cerai Hidup, 4=Cerai Mati.',
-            'status_anak.in'         => 'Status anak tidak valid. Pilih: kandung, tiri, atau angkat.'
-        ]);
-
-        if ($validator->fails()) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Validasi gagal.',
-                'errors'  => $validator->errors()
-            ], 422);
-        }
-
-        // ======== VALIDASI DUPLIKASI DATA ========
-        $existing = Keluarga::where('profile_id', $request->profile_id)
-            ->where('nama', $request->nama)
-            ->where('hubungan', $request->hubungan)
-            ->whereNull('deleted_at')
-            ->first();
-
-        if ($existing) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Data anggota keluarga dengan nama dan hubungan yang sama sudah pernah disimpan untuk pegawai ini.',
-                'duplicate_data' => [
-                    'id' => $existing->id,
-                    'nama' => $existing->nama,
-                    'hubungan' => $existing->hubungan,
-                    'jenis_kelamin' => $existing->jenis_kelamin,
-                    'tempat_lahir' => $existing->tempat_lahir ?? '-',
-                    'tanggal_lahir' => $existing->tanggal_lahir ?? '-',
-                    'pekerjaan' => $existing->pekerjaan ?? '-',
-                ]
-            ], 409); // HTTP 409 Conflict
-        }
-        // ==========================================
-
-        try {
-            $keluarga = Keluarga::create([
-                'profile_id'      => $request->profile_id,
-                'nama'            => $request->nama,
-                'jenis_kelamin'   => $request->jenis_kelamin,
-                'tempat_lahir'    => $request->tempat_lahir,
-                'tanggal_lahir'   => $request->tanggal_lahir,
-                'pekerjaan'       => $request->pekerjaan,
-                'hubungan'        => $request->hubungan,
-                'status_kawin'    => $request->status_kawin,
-                'status_anak'     => $request->status_anak,
-                'tertanggung'     => $request->tertanggung,
-                'keterangan_anak' => $request->keterangan_anak,
-                'keterangan'      => $request->keterangan,
-                'created_by'      => Auth::id()
-            ]);
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Data keluarga berhasil ditambahkan.',
-                'data'    => $keluarga
-            ], 201);
-
-        } catch (\Exception $e) {
-            Log::error('Store Keluarga Error:', [
-                'message' => $e->getMessage(),
-                'trace' => $e->getTraceAsString()
-            ]);
-
-            return response()->json([
-                'success' => false,
-                'message' => 'Terjadi kesalahan saat menyimpan data.',
-                'debug' => config('app.debug') ? $e->getMessage() : null
-            ], 500);
-        }
+        return response()->json([
+            'success' => false,
+            'message' => 'Fitur tambah data keluarga dinonaktifkan. Mode read-only.',
+            'info' => 'Controller ini hanya untuk melihat data.'
+        ], 403);
     }
 
+    /**
+     * METHOD DINONAKTIFKAN - READ-ONLY MODE
+     * Mengupdate data keluarga
+     */
     public function update(Request $request, $id)
     {
-        $keluarga = Keluarga::find($id);
-        if (!$keluarga) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Data keluarga tidak ditemukan.'
-            ], 404);
-        }
-
-        $validator = Validator::make($request->all(), [
-            'nama'          => 'sometimes|required|string|max:255',
-            'jenis_kelamin' => 'sometimes|required|in:L,P',
-            'tempat_lahir'  => 'nullable|string|max:100',
-            'tanggal_lahir' => 'nullable|date',
-            'pekerjaan'     => 'nullable|string|max:200',
-            'hubungan'      => 'sometimes|required|in:suami,istri,anak',
-            'status_kawin'  => 'nullable|in:1,2,3,4',
-            'status_anak'   => 'nullable|in:kandung,tiri,angkat',
-            'tertanggung'   => 'sometimes|required|boolean',
-            'keterangan_anak' => 'nullable|string|max:500',
-            'keterangan'    => 'nullable|string|max:500'
-        ], [
-            'nama.required'          => 'Nama wajib diisi.',
-            'jenis_kelamin.required' => 'Jenis kelamin wajib diisi.',
-            'jenis_kelamin.in'       => 'Jenis kelamin tidak valid.',
-            'hubungan.required'      => 'Hubungan wajib diisi.',
-            'hubungan.in'            => 'Hubungan tidak valid.',
-            'tertanggung.required'   => 'Status tanggungan wajib diisi.',
-            'status_kawin.in'        => 'Status kawin tidak valid. Gunakan: 1=Kawin, 2=Belum Kawin, 3=Cerai Hidup, 4=Cerai Mati.',
-            'status_anak.in'         => 'Status anak tidak valid. Pilih: kandung, tiri, atau angkat.'
-        ]);
-
-        if ($validator->fails()) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Validasi gagal.',
-                'errors'  => $validator->errors()
-            ], 422);
-        }
-
-        // ======== VALIDASI DUPLIKASI DATA (UPDATE) ========
-        $existing = Keluarga::where('profile_id', $keluarga->profile_id)
-            ->where('nama', $request->nama ?? $keluarga->nama)
-            ->where('hubungan', $request->hubungan ?? $keluarga->hubungan)
-            ->where('id', '!=', $id) // Kecualikan data yang sedang diupdate
-            ->whereNull('deleted_at')
-            ->first();
-
-        if ($existing) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Data anggota keluarga dengan nama dan hubungan yang sama sudah pernah disimpan untuk pegawai ini.',
-                'duplicate_data' => [
-                    'id' => $existing->id,
-                    'nama' => $existing->nama,
-                    'hubungan' => $existing->hubungan,
-                    'jenis_kelamin' => $existing->jenis_kelamin,
-                    'tempat_lahir' => $existing->tempat_lahir ?? '-',
-                    'tanggal_lahir' => $existing->tanggal_lahir ?? '-',
-                    'pekerjaan' => $existing->pekerjaan ?? '-',
-                ]
-            ], 409);
-        }
-
-
-        try {
-            $keluarga->update([
-                'nama'            => $request->nama ?? $keluarga->nama,
-                'jenis_kelamin'   => $request->jenis_kelamin ?? $keluarga->jenis_kelamin,
-                'tempat_lahir'    => $request->tempat_lahir ?? $keluarga->tempat_lahir,
-                'tanggal_lahir'   => $request->tanggal_lahir ?? $keluarga->tanggal_lahir,
-                'pekerjaan'       => $request->pekerjaan ?? $keluarga->pekerjaan,
-                'hubungan'        => $request->hubungan ?? $keluarga->hubungan,
-                'status_kawin'    => $request->status_kawin ?? $keluarga->status_kawin,
-                'status_anak'     => $request->status_anak ?? $keluarga->status_anak,
-                'tertanggung'     => $request->tertanggung ?? $keluarga->tertanggung,
-                'keterangan_anak' => $request->keterangan_anak ?? $keluarga->keterangan_anak,
-                'keterangan'      => $request->keterangan ?? $keluarga->keterangan,
-                'updated_by'      => Auth::id()
-            ]);
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Data keluarga berhasil diperbarui.',
-                'data'    => $keluarga
-            ], 200);
-
-        } catch (\Exception $e) {
-            Log::error('Update Keluarga Error:', [
-                'message' => $e->getMessage(),
-                'trace' => $e->getTraceAsString()
-            ]);
-
-            return response()->json([
-                'success' => false,
-                'message' => 'Terjadi kesalahan saat memperbarui data.',
-                'debug' => config('app.debug') ? $e->getMessage() : null
-            ], 500);
-        }
+        return response()->json([
+            'success' => false,
+            'message' => 'Fitur update data keluarga dinonaktifkan. Mode read-only.',
+            'info' => 'Controller ini hanya untuk melihat data.'
+        ], 403);
     }
 
 
+    /**
+     * METHOD DINONAKTIFKAN - READ-ONLY MODE
+     * Menghapus data keluarga
+     */
     public function destroy($id)
     {
-        $keluarga = Keluarga::find($id);
-        if (!$keluarga) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Data keluarga tidak ditemukan.'
-            ], 404);
-        }
-
-        try {
-            $keluarga->update(['deleted_by' => Auth::id()]);
-            $keluarga->delete();
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Data keluarga berhasil dihapus.'
-            ], 200);
-
-        } catch (\Exception $e) {
-            Log::error('Destroy Keluarga Error:', [
-                'message' => $e->getMessage(),
-                'trace' => $e->getTraceAsString()
-            ]);
-
-            return response()->json([
-                'success' => false,
-                'message' => 'Terjadi kesalahan saat menghapus data.',
-                'debug' => config('app.debug') ? $e->getMessage() : null
-            ], 500);
-        }
+        return response()->json([
+            'success' => false,
+            'message' => 'Fitur hapus data keluarga dinonaktifkan. Mode read-only.',
+            'info' => 'Controller ini hanya untuk melihat data.'
+        ], 403);
     }
 
+    /**
+     * Menampilkan data keluarga berdasarkan profile ID
+     * READ-ONLY: Hanya untuk melihat data
+     */
     public function getByProfile($profileId)
     {
         if (!Profile::find($profileId)) {
@@ -345,6 +163,10 @@ class KeluargaController extends Controller
         ], 200);
     }
 
+    /**
+     * Menampilkan statistik data keluarga berdasarkan profile ID
+     * READ-ONLY: Hanya untuk melihat data
+     */
     public function getStatistics($profileId)
     {
         if (!Profile::find($profileId)) {
@@ -378,75 +200,28 @@ class KeluargaController extends Controller
 
     /*
     |--------------------------------------------------------------------------
-    | DOKUMEN KELUARGA
+    | DOKUMEN KELUARGA - READ-ONLY
     |--------------------------------------------------------------------------
     */
 
+    /**
+     * METHOD DINONAKTIFKAN - READ-ONLY MODE
+     * Upload dokumen keluarga
+     */
     public function uploadDokumen(Request $request, $keluargaId)
     {
-        try {
-            $keluarga = Keluarga::find($keluargaId);
-            if (!$keluarga) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Data keluarga tidak ditemukan.'
-                ], 404);
-            }
-
-            $validator = Validator::make($request->all(), [
-                'tipe_dokumen_id' => 'required|integer|exists:tipe_dokumen,id',
-                'nomor_dokumen'   => 'nullable|string|max:100',
-                'file'            => 'required|file|mimes:pdf,jpg,jpeg,png|max:5120'
-            ], [
-                'tipe_dokumen_id.required' => 'Tipe dokumen wajib dipilih.',
-                'tipe_dokumen_id.exists'   => 'Tipe dokumen tidak valid.',
-                'file.required'            => 'File dokumen wajib diunggah.',
-                'file.mimes'               => 'Format file harus PDF, JPG, JPEG, atau PNG.',
-                'file.max'                 => 'Ukuran file maksimal 5 MB.'
-            ]);
-
-            if ($validator->fails()) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Validasi gagal.',
-                    'errors'  => $validator->errors()
-                ], 422);
-            }
-
-            $file = $request->file('file');
-            $fileName = 'dok_keluarga_' . time() . '_' . $file->getClientOriginalName();
-            $path = $file->storeAs('dokumen/keluarga', $fileName, 'public');
-
-            $dokumen = DokumenKeluarga::create([
-                'profile_id'      => $keluarga->profile_id,
-                'keluarga_id'     => $keluargaId,
-                'tipe_dokumen_id' => $request->tipe_dokumen_id,
-                'nomor_dokumen'   => $request->nomor_dokumen,
-                'nama_file'       => $file->getClientOriginalName(),
-                'path_file'       => $path,
-                'created_by'      => Auth::id()
-            ]);
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Dokumen berhasil diunggah.',
-                'data'    => $dokumen
-            ], 201);
-
-        } catch (\Exception $e) {
-            Log::error('Upload Dokumen Error:', [
-                'message' => $e->getMessage(),
-                'trace' => $e->getTraceAsString()
-            ]);
-
-            return response()->json([
-                'success' => false,
-                'message' => 'Terjadi kesalahan saat upload dokumen: ' . $e->getMessage()
-            ], 500);
-        }
+        return response()->json([
+            'success' => false,
+            'message' => 'Fitur upload dokumen keluarga dinonaktifkan. Mode read-only.',
+            'info' => 'Controller ini hanya untuk melihat data.'
+        ], 403);
     }
 
 
+    /**
+     * Menampilkan daftar dokumen keluarga
+     * READ-ONLY: Hanya untuk melihat data
+     */
     public function listDokumen($keluargaId)
     {
         $keluarga = Keluarga::find($keluargaId);
@@ -484,46 +259,24 @@ class KeluargaController extends Controller
     }
 
 
+    /**
+     * METHOD DINONAKTIFKAN - READ-ONLY MODE
+     * Menghapus dokumen keluarga
+     */
     public function deleteDokumen($keluargaId, $dokumenId)
     {
-        $dokumen = DokumenKeluarga::where('keluarga_id', $keluargaId)
-            ->find($dokumenId);
-
-        if (!$dokumen) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Dokumen tidak ditemukan.'
-            ], 404);
-        }
-
-        try {
-            if (Storage::exists($dokumen->path_file)) {
-                Storage::delete($dokumen->path_file);
-            }
-
-            $dokumen->update(['deleted_by' => Auth::id()]);
-            $dokumen->delete();
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Dokumen berhasil dihapus.'
-            ], 200);
-
-        } catch (\Exception $e) {
-            Log::error('Delete Dokumen Error:', [
-                'message' => $e->getMessage(),
-                'trace' => $e->getTraceAsString()
-            ]);
-
-            return response()->json([
-                'success' => false,
-                'message' => 'Terjadi kesalahan saat menghapus dokumen.',
-                'debug' => config('app.debug') ? $e->getMessage() : null
-            ], 500);
-        }
+        return response()->json([
+            'success' => false,
+            'message' => 'Fitur hapus dokumen keluarga dinonaktifkan. Mode read-only.',
+            'info' => 'Controller ini hanya untuk melihat data.'
+        ], 403);
     }
 
 
+    /**
+     * Mendownload dokumen keluarga
+     * READ-ONLY: Hanya untuk melihat/mendownload data
+     */
     public function downloadDokumen($dokumenId)
     {
         $dokumen = DokumenKeluarga::withTrashed()

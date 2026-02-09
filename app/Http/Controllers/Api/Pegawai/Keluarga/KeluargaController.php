@@ -12,21 +12,43 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Log;
 
 class KeluargaController extends Controller
 {
+    /**
+     * Otorisasi akses pegawai ke data profile
+     */
     private function authorizePegawaiAccess($profileId): Profile
     {
         $user = Auth::user();
 
-        if (! $user) abort(401, 'Tidak terotentikasi.');
-        if ((int) $user->role_id !== 2) abort(403, 'Akses ditolak. Hanya pegawai.');
-        if (! $user->profile_id) abort(403, 'Profil pegawai belum tersedia.');
+        if (! $user) {
+            return response()->json(['success' => false, 'message' => 'Tidak terotentikasi.'], 401)->throwResponse();
+        }
+        
+        if ((int) $user->role_id !== 3) {
+            return response()->json(['success' => false, 'message' => 'Akses ditolak. Hanya pegawai.'], 403)->throwResponse();
+        }
+        
+        if (! $user->profile_id) {
+            return response()->json(['success' => false, 'message' => 'Profil pegawai belum tersedia.'], 403)->throwResponse();
+        }
 
         $profile = Profile::with('user')->find($profileId);
 
-        if (! $profile) abort(404, 'Profil tidak ditemukan.');
-        if ((int) $profile->id !== (int) $user->profile_id) abort(403, 'Hanya boleh akses data sendiri.');
+        if (! $profile) {
+            return response()->json(['success' => false, 'message' => 'Profil tidak ditemukan.'], 404)->throwResponse();
+        }
+        
+        if ((int) $profile->id !== (int) $user->profile_id) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Hanya boleh akses data sendiri.',
+                'your_profile_id' => $user->profile_id,
+                'requested_profile_id' => $profileId
+            ], 403)->throwResponse();
+        }
 
         return $profile;
     }
@@ -99,7 +121,12 @@ class KeluargaController extends Controller
 
         $keluarga = Keluarga::where('profile_id', $profile->id)->find($id);
 
-        if (! $keluarga) abort(404, 'Data keluarga tidak ditemukan.');
+        if (! $keluarga) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Data keluarga tidak ditemukan.'
+            ], 404);
+        }
 
         return response()->json([
             'success' => true,
@@ -113,7 +140,12 @@ class KeluargaController extends Controller
 
         $keluarga = Keluarga::where('profile_id', $profile->id)->find($id);
 
-        if (! $keluarga) abort(404, 'Data keluarga tidak ditemukan.');
+        if (! $keluarga) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Data keluarga tidak ditemukan.'
+            ], 404);
+        }
 
         $validator = Validator::make($request->all(), [
             'nama'              => 'required|string|max:255',
@@ -163,7 +195,12 @@ class KeluargaController extends Controller
 
         $keluarga = Keluarga::where('profile_id', $profile->id)->find($id);
 
-        if (! $keluarga) abort(404, 'Data keluarga tidak ditemukan.');
+        if (! $keluarga) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Data keluarga tidak ditemukan.'
+            ], 404);
+        }
 
         $keluarga->delete();
 
@@ -173,90 +210,282 @@ class KeluargaController extends Controller
         ]);
     }
 
-    // --- ✨ FITUR BARU: UPLOAD DOKUMEN KELUARGA ---
-    public function uploadDokumen(Request $request, $profileId, $keluargaId): JsonResponse
+    /*
+    |--------------------------------------------------------------------------
+    | DOKUMEN KELUARGA - UPLOAD
+    |--------------------------------------------------------------------------
+    */
+
+    public function uploadDokumen(Request $request, $keluargaId): JsonResponse
     {
-        $profile = $this->authorizePegawaiAccess($profileId);
+        try {
+            $profile = $this->authorizePegawaiAccess(Auth::user()->profile_id);
 
-        $keluarga = Keluarga::where('profile_id', $profile->id)->find($keluargaId);
-        if (! $keluarga) {
-            return response()->json(['success' => false, 'message' => 'Data keluarga tidak ditemukan.'], 404);
-        }
+            $keluarga = Keluarga::where('profile_id', $profile->id)->find($keluargaId);
+            if (! $keluarga) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Data keluarga tidak ditemukan.'
+                ], 404);
+            }
 
-        $validator = Validator::make($request->all(), [
-            'tipe_dokumen_id' => 'required|exists:tipe_dokumen,id',
-            'nomor_dokumen'   => 'nullable|string|max:100',
-            'file'            => 'required|file|mimes:pdf,jpg,jpeg,png|max:5120',
-        ], [
-            'file.required' => 'File dokumen wajib diunggah.',
-            'file.mimes'    => 'Format file harus PDF, JPG, JPEG, atau PNG.',
-            'file.max'      => 'Ukuran file maksimal 5 MB.',
-        ]);
+            $validator = Validator::make($request->all(), [
+                'tipe_dokumen_id' => 'required|integer|exists:tipe_dokumen,id',
+                'nomor_dokumen'   => 'nullable|string|max:100',
+                'file'            => 'required|file|mimes:pdf,jpg,jpeg,png|max:5120',
+            ], [
+                'tipe_dokumen_id.required' => 'Tipe dokumen wajib dipilih.',
+                'tipe_dokumen_id.exists'   => 'Tipe dokumen tidak valid.',
+                'file.required'            => 'File dokumen wajib diunggah.',
+                'file.mimes'               => 'Format file harus PDF, JPG, JPEG, atau PNG.',
+                'file.max'                 => 'Ukuran file maksimal 5 MB.',
+            ]);
 
-        if ($validator->fails()) {
+            if ($validator->fails()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Validasi gagal.',
+                    'errors'  => $validator->errors()
+                ], 422);
+            }
+
+            // Simpan file
+            $file = $request->file('file');
+            $fileName = 'dok_keluarga_' . time() . '_' . $file->getClientOriginalName();
+            $path = $file->storeAs('dokumen_keluarga', $fileName, 'public');
+
+            // Simpan ke database
+            $dokumen = DokumenKeluarga::create([
+                'profile_id'      => $profile->id,
+                'keluarga_id'     => $keluarga->id,
+                'tipe_dokumen_id' => $request->tipe_dokumen_id,
+                'nomor_dokumen'   => $request->nomor_dokumen,
+                'nama_file'       => $file->getClientOriginalName(),
+                'path_file'       => $path,
+                'created_by'      => Auth::id()
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Dokumen keluarga berhasil diunggah.',
+                'data'    => $dokumen
+            ], 201);
+
+        } catch (\Exception $e) {
+            Log::error('Pegawai Upload Dokumen Error:', [
+                'profile_id' => Auth::user()->profile_id ?? 'unknown',
+                'keluarga_id' => $keluargaId,
+                'message' => $e->getMessage(),
+                'trace' => $e->getTraceAsString()
+            ]);
+
             return response()->json([
                 'success' => false,
-                'errors'  => $validator->errors()
-            ], 422);
+                'message' => 'Terjadi kesalahan saat upload dokumen.',
+                'debug' => config('app.debug') ? $e->getMessage() : null
+            ], 500);
         }
-
-        // Simpan file
-        $file = $request->file('file');
-        $fileName = 'dok_keluarga_' . time() . '_' . $file->getClientOriginalName();
-        $path = $file->storeAs('dokumen_keluarga', $fileName, 'public');
-
-        // Simpan ke database
-        $dokumen = DokumenKeluarga::create([
-            'profile_id'       => $profile->id,
-            'keluarga_id'      => $keluarga->id,
-            'tipe_dokumen_id'  => $request->tipe_dokumen_id,
-            'nomor_dokumen'    => $request->nomor_dokumen,
-            'nama_file'        => $file->getClientOriginalName(),
-            'path_file'        => $path,
-        ]);
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Dokumen keluarga berhasil diunggah.',
-            'data'    => $dokumen
-        ], 201);
     }
 
-    // --- OPSIONAL: LIHAT DOKUMEN PER ANGGOTA KELUARGA ---
-    public function listDokumen($profileId, $keluargaId): JsonResponse
-    {
-        $profile = $this->authorizePegawaiAccess($profileId);
-        $keluarga = Keluarga::where('profile_id', $profile->id)->find($keluargaId);
-        if (! $keluarga) {
-            return response()->json(['success' => false, 'message' => 'Data keluarga tidak ditemukan.'], 404);
-        }
+    /*
+    |--------------------------------------------------------------------------
+    | DOKUMEN KELUARGA - LIST
+    |--------------------------------------------------------------------------
+    */
 
-        $dokumen = DokumenKeluarga::with('tipeDokumen')
+    public function listDokumen($keluargaId): JsonResponse
+    {
+        try {
+            $profile = $this->authorizePegawaiAccess(Auth::user()->profile_id);
+
+            $keluarga = Keluarga::where('profile_id', $profile->id)->find($keluargaId);
+            if (! $keluarga) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Data keluarga tidak ditemukan.'
+                ], 404);
+            }
+
+            $dokumen = DokumenKeluarga::select(
+                'id',
+                'profile_id',
+                'keluarga_id',
+                'tipe_dokumen_id',
+                'nomor_dokumen',
+                'nama_file',
+                'path_file',
+                'created_at'
+            )
+            ->with(['tipeDokumen:id,nama_tipe'])
             ->where('keluarga_id', $keluarga->id)
+            ->where('profile_id', $profile->id)
+            ->whereNull('deleted_at')
+            ->orderBy('created_at', 'desc')
             ->get();
 
-        return response()->json(['success' => true, 'data' => $dokumen]);
+            // Generate URL untuk setiap dokumen
+            $dokumen->each(function ($item) {
+                $item->url = Storage::url($item->path_file);
+            });
+
+            return response()->json([
+                'success' => true,
+                'data' => $dokumen
+            ], 200);
+
+        } catch (\Exception $e) {
+            Log::error('Pegawai List Dokumen Error:', [
+                'profile_id' => Auth::user()->profile_id ?? 'unknown',
+                'keluarga_id' => $keluargaId,
+                'message' => $e->getMessage(),
+                'trace' => $e->getTraceAsString()
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Terjadi kesalahan saat mengambil data dokumen.',
+                'debug' => config('app.debug') ? $e->getMessage() : null
+            ], 500);
+        }
     }
 
-    // --- OPSIONAL: HAPUS DOKUMEN ---
-    public function deleteDokumen($profileId, $keluargaId, $dokumenId): JsonResponse
+    /*
+    |--------------------------------------------------------------------------
+    | DOKUMEN KELUARGA - DELETE
+    |--------------------------------------------------------------------------
+    */
+
+    public function deleteDokumen($keluargaId, $dokumenId): JsonResponse
     {
-        $profile = $this->authorizePegawaiAccess($profileId);
-        $dokumen = DokumenKeluarga::whereHas('keluarga', function ($query) use ($profile) {
-            $query->where('profile_id', $profile->id);
-        })->find($dokumenId);
+        try {
+            $profile = $this->authorizePegawaiAccess(Auth::user()->profile_id);
 
-        if (! $dokumen) {
-            return response()->json(['success' => false, 'message' => 'Dokumen tidak ditemukan.'], 404);
+            $dokumen = DokumenKeluarga::where('keluarga_id', $keluargaId)
+                ->where('profile_id', $profile->id)
+                ->find($dokumenId);
+
+            if (! $dokumen) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Dokumen tidak ditemukan.'
+                ], 404);
+            }
+
+            // Hapus file fisik jika ada
+            if (Storage::disk('public')->exists($dokumen->path_file)) {
+                Storage::disk('public')->delete($dokumen->path_file);
+            }
+
+            // Soft delete dengan tracking
+            $dokumen->update(['deleted_by' => Auth::id()]);
+            $dokumen->delete();
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Dokumen berhasil dihapus.'
+            ], 200);
+
+        } catch (\Exception $e) {
+            Log::error('Pegawai Delete Dokumen Error:', [
+                'profile_id' => Auth::user()->profile_id ?? 'unknown',
+                'keluarga_id' => $keluargaId,
+                'dokumen_id' => $dokumenId,
+                'message' => $e->getMessage(),
+                'trace' => $e->getTraceAsString()
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Terjadi kesalahan saat menghapus dokumen.',
+                'debug' => config('app.debug') ? $e->getMessage() : null
+            ], 500);
         }
+    }
 
-        // Hapus file fisik
-        if (Storage::disk('public')->exists($dokumen->path_file)) {
-            Storage::disk('public')->delete($dokumen->path_file);
+    /*
+    |--------------------------------------------------------------------------
+    | DOKUMEN KELUARGA - DOWNLOAD
+    |--------------------------------------------------------------------------
+    */
+
+    public function downloadDokumen($dokumenId)
+    {
+        try {
+            $profile = $this->authorizePegawaiAccess(Auth::user()->profile_id);
+
+            $dokumen = DokumenKeluarga::withTrashed()
+                ->where('profile_id', $profile->id)
+                ->where('id', $dokumenId)
+                ->first();
+
+            if (! $dokumen || !Storage::disk('public')->exists($dokumen->path_file)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Dokumen tidak ditemukan.'
+                ], 404);
+            }
+
+            return redirect()->away(Storage::url($dokumen->path_file));
+
+        } catch (\Exception $e) {
+            Log::error('Pegawai Download Dokumen Error:', [
+                'profile_id' => Auth::user()->profile_id ?? 'unknown',
+                'dokumen_id' => $dokumenId,
+                'message' => $e->getMessage(),
+                'trace' => $e->getTraceAsString()
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Terjadi kesalahan saat mengunduh dokumen.',
+                'debug' => config('app.debug') ? $e->getMessage() : null
+            ], 500);
         }
+    }
 
-        $dokumen->delete();
+    /*
+    |--------------------------------------------------------------------------
+    | DOKUMEN KELUARGA - SHOW (DETAIL)
+    |--------------------------------------------------------------------------
+    */
 
-        return response()->json(['success' => true, 'message' => 'Dokumen berhasil dihapus.']);
+    public function showDokumen($dokumenId): JsonResponse
+    {
+        try {
+            $profile = $this->authorizePegawaiAccess(Auth::user()->profile_id);
+
+            $dokumen = DokumenKeluarga::with(['tipeDokumen:id,nama_tipe'])
+                ->where('profile_id', $profile->id)
+                ->where('id', $dokumenId)
+                ->first();
+
+            if (! $dokumen) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Dokumen tidak ditemukan.'
+                ], 404);
+            }
+
+            $dokumen->url = Storage::url($dokumen->path_file);
+
+            return response()->json([
+                'success' => true,
+                'data' => $dokumen
+            ], 200);
+
+        } catch (\Exception $e) {
+            Log::error('Pegawai Show Dokumen Error:', [
+                'profile_id' => Auth::user()->profile_id ?? 'unknown',
+                'dokumen_id' => $dokumenId,
+                'message' => $e->getMessage(),
+                'trace' => $e->getTraceAsString()
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Terjadi kesalahan saat mengambil detail dokumen.',
+                'debug' => config('app.debug') ? $e->getMessage() : null
+            ], 500);
+        }
     }
 }

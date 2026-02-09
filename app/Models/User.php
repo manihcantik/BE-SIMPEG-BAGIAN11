@@ -16,10 +16,10 @@ class User extends Authenticatable
     protected $primaryKey = 'id';
 
     /**
-     * 🔹 Kolom yang bisa diisi massal
+     * Kolom yang bisa diisi massal
      */
     protected $fillable = [
-        'profile_id',   // Relasi ke profile
+        'profile_id',
         'username',
         'email',
         'password',
@@ -28,7 +28,7 @@ class User extends Authenticatable
     ];
 
     /**
-     * 🔹 Kolom yang tersembunyi saat serialisasi
+     * Kolom tersembunyi saat serialisasi
      */
     protected $hidden = [
         'password',
@@ -36,7 +36,7 @@ class User extends Authenticatable
     ];
 
     /**
-     * 🔹 Casting kolom ke tipe data tertentu
+     * Casting kolom
      */
     protected $casts = [
         'is_active'  => 'boolean',
@@ -44,43 +44,45 @@ class User extends Authenticatable
         'updated_at' => 'datetime',
         'deleted_at' => 'datetime',
     ];
-    
 
     /**
-     * 🔗 Relasi ke tabel roles
+     * ==========================
+     * RELATIONS
+     * ==========================
      */
+
+    // Role user
     public function role()
     {
         return $this->belongsTo(Role::class, 'role_id', 'id');
     }
 
-    /**
-     * 🔗 Relasi ke profile
-     * users.profile_id -> profiles.id
-     */
+    // User → Profile
     public function profile()
     {
-        return $this->belongsTo(Profile::class, 'profile_id');
+        return $this->belongsTo(Profile::class, 'profile_id', 'id');
     }
 
     /**
-     * 🔗 Relasi ke pegawai LEWAT profile
-     * users -> profile -> pegawai
+     * User → Pegawai (LEWAT Profile)
+     *
+     * users.profile_id  → profiles.id
+     * profiles.id       → pegawai.profile_id
      */
     public function pegawai()
     {
         return $this->hasOneThrough(
-            Pegawai::class,   // Tabel tujuan
-            Profile::class,   // Tabel perantara
-            'id',             // PK di profiles
-            'profile_id',     // FK di pegawai
-            'profile_id',     // FK di users ke profile
-            'id'              // PK di profile
+            Pegawai::class,   // Model tujuan
+            Profile::class,   // Model perantara
+            'id',             // profiles.id
+            'profile_id',     // pegawai.profile_id
+            'profile_id',     // users.profile_id
+            'id'              // profiles.id
         );
     }
 
     /**
-     * ✅ Helper cek role user
+     * Helper cek role user
      */
     public function hasRole(string $roleKode): bool
     {

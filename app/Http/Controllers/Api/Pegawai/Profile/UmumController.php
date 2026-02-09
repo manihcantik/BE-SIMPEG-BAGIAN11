@@ -24,7 +24,7 @@ class UmumController extends Controller
         }
 
         
-        if ((int) $user->role_id !== 2) {
+        if ((int) $user->role_id !== 3) {
             abort(403, 'Akses ditolak. Hanya pegawai.');
         }
 

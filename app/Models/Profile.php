@@ -4,10 +4,14 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Profile extends Model
 {
-    use SoftDeletes;
+    use SoftDeletes, HasFactory;
 
     protected $table = 'profiles';
 
@@ -31,10 +35,17 @@ class Profile extends Model
         'tmt_pns',
         'bank_id',
         'golongan_darah_id',
-        'user_id',          // 🔑 FK ke users.id
+        'user_id',          
         'created_by',
         'updated_by',
         'deleted_by',
+    ];
+
+    protected $casts = [
+        'tanggal_lahir' => 'date',
+        'tmt_cpns' => 'date',
+        'tmt_pns' => 'date',
+        'deleted_at' => 'datetime',
     ];
 
     /* ===================== RELASI UTAMA ===================== */
@@ -43,7 +54,7 @@ class Profile extends Model
      * Profile dimiliki oleh satu User
      * profiles.user_id → users.id
      */
-    public function user()
+    public function user(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');
     }
@@ -51,34 +62,43 @@ class Profile extends Model
     /**
      * Relasi ke tabel pegawai
      */
-    public function pegawai()
+    public function pegawai(): HasOne
     {
         return $this->hasOne(Pegawai::class, 'profile_id');
     }
 
+    /**
+     * Relasi ke riwayat jabatan
+     * profiles.id → riwayat_jabatan.profile_id
+     */
+    public function riwayatJabatan(): HasMany
+    {
+        return $this->hasMany(RiwayatJabatan::class, 'profile_id');
+    }
+
     /* ===================== MASTER DATA ===================== */
 
-    public function agama()
+    public function agama(): BelongsTo
     {
         return $this->belongsTo(Agama::class, 'agama_id');
     }
 
-    public function pendidikan()
+    public function pendidikan(): BelongsTo
     {
         return $this->belongsTo(Pendidikan::class, 'pendidikan_id');
     }
 
-    public function statusKawin()
+    public function statusKawin(): BelongsTo
     {
         return $this->belongsTo(StatusKawin::class, 'status_kawin_id');
     }
 
-    public function bank()
+    public function bank(): BelongsTo
     {
         return $this->belongsTo(Bank::class, 'bank_id');
     }
 
-    public function golonganDarah()
+    public function golonganDarah(): BelongsTo
     {
         return $this->belongsTo(GolonganDarah::class, 'golongan_darah_id');
     }
@@ -88,7 +108,7 @@ class Profile extends Model
     /**
      * Alamat utama
      */
-    public function alamat1()
+    public function alamat1(): BelongsTo
     {
         return $this->belongsTo(DesaKelurahan::class, 'alamat_1_id');
     }
@@ -96,7 +116,7 @@ class Profile extends Model
     /**
      * Alamat domisili
      */
-    public function alamat2()
+    public function alamat2(): BelongsTo
     {
         return $this->belongsTo(DesaKelurahan::class, 'alamat_2_id');
     }
